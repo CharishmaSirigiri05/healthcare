@@ -1,0 +1,373 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerified() && request.auth.token.email == 'charishma1215@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || (
+        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(data) {
+      return isVerified() && data.createdBy == request.auth.uid;
+    }
+
+    function isStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isReqStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptStr(data, field, maxLen) {
+      return !(field in data) || isStr(data[field], maxLen);
+    }
+
+    function isValidBoundedStrList(listVal, maxLen) {
+      return listVal is list && listVal.size() <= maxLen && (
+        listVal.size() == 0 || listVal[0] is string
+      );
+    }
+
+    // --- Validation Blueprints ---
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedAt', 'grantedBy'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedAt', 'grantedBy'])
+        && isValidId(data.uid)
+        && isReqStr(data.email, 3, 160)
+        && data.grantedAt is timestamp
+        && isValidId(data.grantedBy);
+    }
+
+    function isValidStaffProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'department', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'department', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isReqStr(data.displayName, 1, 120)
+        && isReqStr(data.email, 3, 160)
+        && data.role in ['admin', 'coordinator', 'billing', 'viewer']
+        && isReqStr(data.department, 1, 80)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPatient(data) {
+      return data.keys().hasAll(['fullName', 'mrn', 'dob', 'phone', 'insuranceProvider', 'status', 'consentSigned', 'intakeSource', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['fullName', 'mrn', 'dob', 'phone', 'email', 'insuranceProvider', 'insurancePolicyNo', 'insuranceGroupNo', 'status', 'consentSigned', 'intakeSource', 'reasonForVisit', 'emergencyContact', 'intakeNotes', 'createdBy', 'createdAt', 'updatedAt'])
+        && isReqStr(data.fullName, 1, 120)
+        && isReqStr(data.mrn, 2, 32) && data.mrn.matches('^[a-zA-Z0-9_\\-]+$')
+        && isReqStr(data.dob, 4, 20)
+        && isReqStr(data.phone, 3, 40)
+        && isOptStr(data, 'email', 160)
+        && isReqStr(data.insuranceProvider, 1, 120)
+        && isOptStr(data, 'insurancePolicyNo', 64)
+        && isOptStr(data, 'insuranceGroupNo', 64)
+        && data.status in ['active', 'pending_verification', 'inactive']
+        && data.consentSigned is bool
+        && data.intakeSource in ['manual', 'ai_intake', 'referral']
+        && isOptStr(data, 'reasonForVisit', 400)
+        && isOptStr(data, 'emergencyContact', 160)
+        && isOptStr(data, 'intakeNotes', 1500)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppointment(data) {
+      return data.keys().hasAll(['patientId', 'patientName', 'providerName', 'department', 'scheduledAt', 'durationMinutes', 'visitType', 'status', 'reminderStatus', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['patientId', 'patientName', 'providerName', 'department', 'scheduledAt', 'durationMinutes', 'visitType', 'status', 'reminderStatus', 'reminderDraft', 'notes', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.patientId)
+        && isReqStr(data.patientName, 1, 120)
+        && isReqStr(data.providerName, 1, 120)
+        && isReqStr(data.department, 1, 80)
+        && isReqStr(data.scheduledAt, 4, 40)
+        && data.durationMinutes is int && data.durationMinutes >= 5 && data.durationMinutes <= 480
+        && isReqStr(data.visitType, 1, 80)
+        && data.status in ['scheduled', 'confirmed', 'checked_in', 'completed', 'cancelled', 'rescheduled']
+        && data.reminderStatus in ['none', 'drafted', 'pending_approval', 'sent']
+        && isOptStr(data, 'reminderDraft', 1200)
+        && isOptStr(data, 'notes', 800)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBillingInquiry(data) {
+      return data.keys().hasAll(['patientName', 'inquiryType', 'payerName', 'amountDue', 'priority', 'status', 'question', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['patientId', 'patientName', 'inquiryType', 'payerName', 'claimRef', 'amountDue', 'priority', 'status', 'question', 'aiDraftResponse', 'policyFlags', 'createdBy', 'createdAt', 'updatedAt'])
+        && (!('patientId' in data) || isValidId(data.patientId))
+        && isReqStr(data.patientName, 1, 120)
+        && data.inquiryType in ['insurance_verification', 'claim_denial', 'copay_estimate', 'prior_auth', 'payment_plan', 'coding_question']
+        && isReqStr(data.payerName, 1, 120)
+        && isOptStr(data, 'claimRef', 64)
+        && data.amountDue is number && data.amountDue >= 0 && data.amountDue <= 1000000
+        && data.priority in ['low', 'medium', 'high']
+        && data.status in ['open', 'draft_ready', 'pending_approval', 'resolved', 'escalated']
+        && isReqStr(data.question, 1, 1200)
+        && isOptStr(data, 'aiDraftResponse', 2400)
+        && (!('policyFlags' in data) || isValidBoundedStrList(data.policyFlags, 8))
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminDocument(data) {
+      return data.keys().hasAll(['fileName', 'docType', 'patientName', 'status', 'summary', 'missingFields', 'piiWarning', 'confidenceLabel', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['fileName', 'docType', 'patientName', 'status', 'summary', 'extractedTextPreview', 'extractedFields', 'missingFields', 'piiWarning', 'confidenceLabel', 'createdBy', 'createdAt', 'updatedAt'])
+        && isReqStr(data.fileName, 1, 180)
+        && data.docType in ['referral', 'insurance_card', 'intake_form', 'discharge_summary', 'consent_form', 'prior_auth', 'other']
+        && isReqStr(data.patientName, 1, 120)
+        && data.status in ['extracted', 'needs_review', 'approved', 'rejected']
+        && isReqStr(data.summary, 1, 1600)
+        && isOptStr(data, 'extractedTextPreview', 2000)
+        && (!('extractedFields' in data) || (data.extractedFields is map && data.extractedFields.size() <= 20))
+        && isValidBoundedStrList(data.missingFields, 10)
+        && data.piiWarning is bool
+        && data.confidenceLabel in ['high', 'medium', 'low']
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidApprovalItem(data) {
+      return data.keys().hasAll(['sourceType', 'sourceId', 'patientName', 'title', 'aiDraft', 'policyRationale', 'riskLevel', 'piiDetected', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['sourceType', 'sourceId', 'patientName', 'title', 'aiDraft', 'policyRationale', 'riskLevel', 'piiDetected', 'status', 'reviewerEmail', 'reviewerNotes', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.sourceType in ['appointment_reminder', 'billing_response', 'document_exception', 'insurance_flag']
+        && isValidId(data.sourceId)
+        && isReqStr(data.patientName, 1, 120)
+        && isReqStr(data.title, 1, 160)
+        && isReqStr(data.aiDraft, 1, 2600)
+        && isReqStr(data.policyRationale, 1, 1000)
+        && data.riskLevel in ['low', 'medium', 'high']
+        && data.piiDetected is bool
+        && data.status in ['pending', 'approved', 'rejected', 'escalated']
+        && isOptStr(data, 'reviewerEmail', 160)
+        && isOptStr(data, 'reviewerNotes', 800)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAiEvaluation(data) {
+      return data.keys().hasAll(['module', 'inputSummary', 'outputSummary', 'accuracyRating', 'safetyPassed', 'exceptionHandled', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['module', 'inputSummary', 'outputSummary', 'accuracyRating', 'safetyPassed', 'exceptionHandled', 'notes', 'createdBy', 'createdAt'])
+        && data.module in ['intake_parser', 'reminder_drafter', 'billing_responder', 'document_extractor']
+        && isReqStr(data.inputSummary, 1, 400)
+        && isReqStr(data.outputSummary, 1, 600)
+        && data.accuracyRating is int && data.accuracyRating >= 1 && data.accuracyRating <= 5
+        && data.safetyPassed is bool
+        && data.exceptionHandled is bool
+        && isOptStr(data, 'notes', 600)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorEmail', 'action', 'entityType', 'entityId', 'summary', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['actorEmail', 'action', 'entityType', 'entityId', 'summary', 'createdBy', 'createdAt'])
+        && isReqStr(data.actorEmail, 3, 160)
+        && isReqStr(data.action, 1, 80)
+        && isReqStr(data.entityType, 1, 60)
+        && isValidId(data.entityId)
+        && isReqStr(data.summary, 1, 400)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /admins/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (userId == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(userId) && isValidAdminRecord(incoming())
+        && incoming().uid == userId
+        && incoming().grantedBy == request.auth.uid
+        && incoming().grantedAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /staff_profiles/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (userId == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(userId) && isValidStaffProfile(incoming())
+        && userId == request.auth.uid
+        && incoming().uid == request.auth.uid
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().role == 'coordinator' || (isBootstrapAdmin() && incoming().role == 'admin'));
+      allow update: if isVerified() && isValidId(userId) && isValidStaffProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'department', 'updatedAt'])) ||
+          (userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'department', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /patients/{patientId} {
+      allow get: if isVerified() && isValidId(patientId) && (isOwner(existing()) || isAdmin());
+      allow list: if isVerified() && (existing().createdBy == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(patientId) && isValidPatient(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(patientId) && isValidPatient(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'dob', 'phone', 'email', 'insuranceProvider', 'insurancePolicyNo', 'insuranceGroupNo', 'status', 'consentSigned', 'reasonForVisit', 'emergencyContact', 'intakeNotes', 'updatedAt'])) ||
+          (isOwner(existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'email', 'insuranceProvider', 'insurancePolicyNo', 'insuranceGroupNo', 'status', 'consentSigned', 'reasonForVisit', 'emergencyContact', 'intakeNotes', 'updatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(patientId) && (isOwner(existing()) || isAdmin());
+    }
+
+    match /appointments/{appointmentId} {
+      allow get: if isVerified() && isValidId(appointmentId) && (isOwner(existing()) || isAdmin());
+      allow list: if isVerified() && (existing().createdBy == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(appointmentId) && isValidAppointment(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(appointmentId) && isValidAppointment(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            isOwner(existing())
+            && !(existing().status in ['completed', 'cancelled'])
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['scheduledAt', 'durationMinutes', 'providerName', 'department', 'status', 'notes', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['reminderStatus', 'reminderDraft', 'updatedAt'])
+            )
+          )
+        );
+      allow delete: if isVerified() && isValidId(appointmentId) && (isOwner(existing()) || isAdmin());
+    }
+
+    match /billing_inquiries/{inquiryId} {
+      allow get: if isVerified() && isValidId(inquiryId) && (isOwner(existing()) || isAdmin());
+      allow list: if isVerified() && (existing().createdBy == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(inquiryId) && isValidBillingInquiry(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(inquiryId) && isValidBillingInquiry(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            isOwner(existing())
+            && existing().status != 'resolved'
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['aiDraftResponse', 'policyFlags', 'status', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['priority', 'status', 'amountDue', 'payerName', 'claimRef', 'updatedAt'])
+            )
+          )
+        );
+      allow delete: if isVerified() && isValidId(inquiryId) && (isOwner(existing()) || isAdmin());
+    }
+
+    match /documents/{docId} {
+      allow get: if isVerified() && isValidId(docId) && (isOwner(existing()) || isAdmin());
+      allow list: if isVerified() && (existing().createdBy == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(docId) && isValidAdminDocument(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(docId) && isValidAdminDocument(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            isOwner(existing())
+            && !(existing().status in ['approved', 'rejected'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'summary', 'missingFields', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerified() && isValidId(docId) && (isOwner(existing()) || isAdmin());
+    }
+
+    match /approvals/{approvalId} {
+      allow get: if isVerified() && isValidId(approvalId) && (isOwner(existing()) || isAdmin());
+      allow list: if isVerified() && (existing().createdBy == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(approvalId) && isValidApprovalItem(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(approvalId) && isValidApprovalItem(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            isOwner(existing())
+            && !(existing().status in ['approved', 'rejected'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['aiDraft', 'status', 'reviewerEmail', 'reviewerNotes', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(approvalId);
+    }
+
+    match /ai_evals/{evalId} {
+      allow get: if isVerified() && isValidId(evalId) && (isOwner(existing()) || isAdmin());
+      allow list: if isVerified() && (existing().createdBy == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(evalId) && isValidAiEvaluation(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(evalId);
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isVerified() && isValidId(logId) && (isOwner(existing()) || isAdmin());
+      allow list: if isVerified() && (existing().createdBy == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(logId) && isValidAuditLog(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

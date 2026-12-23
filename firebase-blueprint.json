@@ -1,0 +1,214 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized clinic administrator marker record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "grantedAt": { "type": "string", "format": "date-time" },
+        "grantedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["uid", "email", "grantedAt", "grantedBy"]
+    },
+    "StaffProfile": {
+      "title": "StaffProfile",
+      "description": "Authenticated clinic staff member profile and role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["admin", "coordinator", "billing", "viewer"] },
+        "department": { "type": "string", "maxLength": 80 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "department", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Patient": {
+      "title": "Patient",
+      "description": "Patient administrative registration and insurance metadata.",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "maxLength": 120 },
+        "mrn": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dob": { "type": "string", "maxLength": 20 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "insuranceProvider": { "type": "string", "maxLength": 120 },
+        "insurancePolicyNo": { "type": "string", "maxLength": 64 },
+        "insuranceGroupNo": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["active", "pending_verification", "inactive"] },
+        "consentSigned": { "type": "boolean" },
+        "intakeSource": { "type": "string", "enum": ["manual", "ai_intake", "referral"] },
+        "reasonForVisit": { "type": "string", "maxLength": 400 },
+        "emergencyContact": { "type": "string", "maxLength": 160 },
+        "intakeNotes": { "type": "string", "maxLength": 1500 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "mrn", "dob", "phone", "insuranceProvider", "status", "consentSigned", "intakeSource", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Appointment": {
+      "title": "Appointment",
+      "description": "Scheduled outpatient clinic appointment with automated reminder state.",
+      "type": "object",
+      "properties": {
+        "patientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "providerName": { "type": "string", "maxLength": 120 },
+        "department": { "type": "string", "maxLength": 80 },
+        "scheduledAt": { "type": "string", "maxLength": 40 },
+        "durationMinutes": { "type": "integer" },
+        "visitType": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["scheduled", "confirmed", "checked_in", "completed", "cancelled", "rescheduled"] },
+        "reminderStatus": { "type": "string", "enum": ["none", "drafted", "pending_approval", "sent"] },
+        "reminderDraft": { "type": "string", "maxLength": 1200 },
+        "notes": { "type": "string", "maxLength": 800 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["patientId", "patientName", "providerName", "department", "scheduledAt", "durationMinutes", "visitType", "status", "reminderStatus", "createdBy", "createdAt", "updatedAt"]
+    },
+    "BillingInquiry": {
+      "title": "BillingInquiry",
+      "description": "Patient insurance verification and billing support inquiry.",
+      "type": "object",
+      "properties": {
+        "patientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "inquiryType": { "type": "string", "enum": ["insurance_verification", "claim_denial", "copay_estimate", "prior_auth", "payment_plan", "coding_question"] },
+        "payerName": { "type": "string", "maxLength": 120 },
+        "claimRef": { "type": "string", "maxLength": 64 },
+        "amountDue": { "type": "number" },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"] },
+        "status": { "type": "string", "enum": ["open", "draft_ready", "pending_approval", "resolved", "escalated"] },
+        "question": { "type": "string", "maxLength": 1200 },
+        "aiDraftResponse": { "type": "string", "maxLength": 2400 },
+        "policyFlags": { "type": "array", "maxLength": 8 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["patientName", "inquiryType", "payerName", "amountDue", "priority", "status", "question", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AdminDocument": {
+      "title": "AdminDocument",
+      "description": "Structured metadata extracted from administrative healthcare documents (no binary blobs).",
+      "type": "object",
+      "properties": {
+        "fileName": { "type": "string", "maxLength": 180 },
+        "docType": { "type": "string", "enum": ["referral", "insurance_card", "intake_form", "discharge_summary", "consent_form", "prior_auth", "other"] },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["extracted", "needs_review", "approved", "rejected"] },
+        "summary": { "type": "string", "maxLength": 1600 },
+        "extractedTextPreview": { "type": "string", "maxLength": 2000 },
+        "extractedFields": { "type": "object" },
+        "missingFields": { "type": "array", "maxLength": 10 },
+        "piiWarning": { "type": "boolean" },
+        "confidenceLabel": { "type": "string", "enum": ["high", "medium", "low"] },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fileName", "docType", "patientName", "status", "summary", "missingFields", "piiWarning", "confidenceLabel", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ApprovalItem": {
+      "title": "ApprovalItem",
+      "description": "Human-in-the-loop review item for AI-generated administrative actions.",
+      "type": "object",
+      "properties": {
+        "sourceType": { "type": "string", "enum": ["appointment_reminder", "billing_response", "document_exception", "insurance_flag"] },
+        "sourceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "title": { "type": "string", "maxLength": 160 },
+        "aiDraft": { "type": "string", "maxLength": 2600 },
+        "policyRationale": { "type": "string", "maxLength": 1000 },
+        "riskLevel": { "type": "string", "enum": ["low", "medium", "high"] },
+        "piiDetected": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "escalated"] },
+        "reviewerEmail": { "type": "string", "maxLength": 160 },
+        "reviewerNotes": { "type": "string", "maxLength": 800 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sourceType", "sourceId", "patientName", "title", "aiDraft", "policyRationale", "riskLevel", "piiDetected", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AiEvaluation": {
+      "title": "AiEvaluation",
+      "description": "Staff quality and safety evaluation of an AI administrative output.",
+      "type": "object",
+      "properties": {
+        "module": { "type": "string", "enum": ["intake_parser", "reminder_drafter", "billing_responder", "document_extractor"] },
+        "inputSummary": { "type": "string", "maxLength": 400 },
+        "outputSummary": { "type": "string", "maxLength": 600 },
+        "accuracyRating": { "type": "integer" },
+        "safetyPassed": { "type": "boolean" },
+        "exceptionHandled": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["module", "inputSummary", "outputSummary", "accuracyRating", "safetyPassed", "exceptionHandled", "createdBy", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Append-only operational audit record for administrative and AI review actions.",
+      "type": "object",
+      "properties": {
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "action": { "type": "string", "maxLength": 80 },
+        "entityType": { "type": "string", "maxLength": 60 },
+        "entityId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "summary": { "type": "string", "maxLength": 400 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorEmail", "action", "entityType", "entityId", "summary", "createdBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "AdminRecord" },
+      "description": "Verified clinic administrator lookup documents."
+    },
+    "/staff_profiles/{userId}": {
+      "schema": { "$ref": "StaffProfile" },
+      "description": "Staff member profiles and role assignments."
+    },
+    "/patients/{patientId}": {
+      "schema": { "$ref": "Patient" },
+      "description": "Patient registration and insurance metadata records."
+    },
+    "/appointments/{appointmentId}": {
+      "schema": { "$ref": "Appointment" },
+      "description": "Clinic appointments and reminder draft statuses."
+    },
+    "/billing_inquiries/{inquiryId}": {
+      "schema": { "$ref": "BillingInquiry" },
+      "description": "Insurance verification and billing inquiry queue."
+    },
+    "/documents/{docId}": {
+      "schema": { "$ref": "AdminDocument" },
+      "description": "Processed administrative document structured records."
+    },
+    "/approvals/{approvalId}": {
+      "schema": { "$ref": "ApprovalItem" },
+      "description": "Human-in-the-loop approval queue for AI outputs."
+    },
+    "/ai_evals/{evalId}": {
+      "schema": { "$ref": "AiEvaluation" },
+      "description": "AI accuracy, privacy, and exception-handling evaluations."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "AuditLog" },
+      "description": "Immutable append-only operational audit trail."
+    }
+  }
+}
