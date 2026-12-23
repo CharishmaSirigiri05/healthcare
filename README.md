@@ -4,7 +4,7 @@ MediAdmin AI is a full-stack healthcare administrative automation web applicatio
 
 ## Live Application
 
-- **Live Frontend (Shared App URL):** [https://ais-pre-lnq3ai4jfpkwksofq73jnn-1046323730717.asia-southeast1.run.app](https://ais-pre-lnq3ai4jfpkwksofq73jnn-1046323730717.asia-southeast1.run.app)
+- **Live Frontend (Shared App URL):** https://mediadmin-ai-429324147431.asia-south1.run.app/
 
 ## Core Features
 
